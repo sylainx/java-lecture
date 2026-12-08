@@ -4,13 +4,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * Exécute les commandes tapées dans la console : {@code add https://foodfast.fr} répond
  * {@code Lien créé : 4c92}.
  *
- * Les liens sont gardés dans un {@link LinkStore} : le Shell ne fait que lire les commandes et répondre.
+ * Le Shell lit la ligne et choisit la commande ; chaque commande est une classe qui fait son
+ * travail. Les liens sont gardés dans un {@link LinkStore}, partagé par toutes les commandes.
  */
 public final class Shell {
 
@@ -20,15 +20,20 @@ public final class Shell {
     // les liens et le compteur : c'est le store qui garantit qu'un code n'est jamais redonné
     private final LinkStore store = new LinkStore();
 
-    // nom de la commande → la commande ; LinkedHashMap : l'ordre d'enregistrement est gardé
+    // nom de la commande → la commande ; LinkedHashMap : help les affiche dans l'ordre d'enregistrement
     private final Map<String, Command> commands = new LinkedHashMap<>();
 
     public Shell() {
-        // toutes les commandes reçoivent le même store
+        // toutes les commandes reçoivent le même store : un lien créé par add est vu par open
         register(new AddCommand(store));
+        register(new OpenCommand(store));
+        register(new ClicksCommand(store));
+        register(new DeleteCommand(store));
+        register(new ListCommand(store));
+        register(new DomainsCommand(store));
     }
 
-    /** Ajoute une commande : elle devient utilisable dans la console, sans toucher au Shell. */
+    /** Ajoute une commande : elle devient utilisable dans la console, et apparaît dans help. */
     public void register(Command command) {
         commands.put(command.name(), command);
     }
@@ -45,125 +50,28 @@ public final class Shell {
         String name = words[0].toLowerCase(Locale.ROOT);
         // Les arguments : tous les mots sauf le premier
         List<String> args = List.of(words).subList(1, words.length);
-        // une commande enregistrée ? elle vérifie ses arguments et fait son travail
+        if (name.isEmpty()) {
+            return "";                     // ligne vide : rien à afficher
+        }
+        if (name.equals("help")) {
+            return help();
+        }
         Command command = commands.get(name);
-        if (command != null) {
-            return command.execute(args);
+        if (command == null) {
+            return "Erreur : commande inconnue : " + words[0];
         }
-        return switch (name) {
-            case "" -> "";                 // ligne vide : rien à afficher
-            case "help" -> help();
-            case "open" -> open(args);
-            case "clicks" -> clicks(args);
-            case "delete" -> delete(args);
-            case "list" -> list(args);
-            case "domains" -> domains(args);
-            default -> "Erreur : commande inconnue : " + words[0];
-        };
+        // polymorphisme : execute appelle le run de l'objet réel (OpenCommand, ListCommand…)
+        return command.execute(args);
     }
 
+    /** L'aide, construite à partir des commandes enregistrées : une nouvelle commande y apparaît seule. */
     private String help() {
-        return """
-                add <url>        raccourcit une URL
-                open <code>      affiche l'URL d'un code, et compte un clic
-                clicks <code>    nombre de clics d'un code
-                delete <code>    supprime un lien
-                list             tous les liens
-                domains          nombre de liens par domaine
-                quit             quitter""";
-    }
-
-    private static String usage(String syntax) {
-        return "Erreur : usage : " + syntax;
-    }
-
-
-    /** Rend le message d'erreur d'un code invalide ou inconnu, ou null s'il est correct. */
-    private String checkCode(String code) {
-        if (!Codes.isValid(code)) {
-            return "Erreur : code invalide";
-        }
-        if (store.find(code).isEmpty()) {
-            return "Erreur : code inconnu";
-        }
-        return null;
-    }
-
-    private String open(List<String> args) {
-        if (args.size() != 1) {
-            return usage("open <code>");
-        }
-        String code = args.get(0);
-        String error = checkCode(code);
-        if (error != null) {
-            return error;
-        }
-        // orElseThrow ne lève jamais ici : checkCode a vérifié que le code existe
-        return store.click(code).orElseThrow().url();
-    }
-
-    private String clicks(List<String> args) {
-        if (args.size() != 1) {
-            return usage("clicks <code>");
-        }
-        String code = args.get(0);
-        String error = checkCode(code);
-        if (error != null) {
-            return error;
-        }
-        return String.valueOf(store.find(code).orElseThrow().clicks());
-    }
-
-    private String delete(List<String> args) {
-        if (args.size() != 1) {
-            return usage("delete <code>");
-        }
-        String code = args.get(0);
-        String error = checkCode(code);
-        if (error != null) {
-            return error;
-        }
-        store.delete(code);
-        return "Lien supprimé : " + code;
-    }
-
-    private String list(List<String> args) {
-        if (!args.isEmpty()) {
-            return usage("list");
-        }
-        if (store.all().isEmpty()) {
-            return "(aucun lien)";
-        }
         StringBuilder text = new StringBuilder();
-        for (Link link : store.all()) {
-            int count = link.clicks();
-            if (!text.isEmpty()) {
-                text.append('\n');
-            }
-            text.append(link.code()).append(" -> ").append(link.url())
-                    .append(" (").append(count).append(count >= 2 ? " clics)" : " clic)");
+        for (Command command : commands.values()) {
+            // %-16s : le texte, complété par des espaces jusqu'à 16 caractères
+            text.append(String.format("%-16s %s", command.usage(), command.description())).append('\n');
         }
-        return text.toString();
-    }
-
-    private String domains(List<String> args) {
-        if (!args.isEmpty()) {
-            return usage("domains");
-        }
-        if (store.all().isEmpty()) {
-            return "(aucun lien)";
-        }
-        Map<String, Integer> perDomain = new TreeMap<>();
-        for (Link link : store.all()) {
-            perDomain.merge(Urls.domain(link.url()), 1, Integer::sum);
-        }
-        StringBuilder text = new StringBuilder();
-        for (Map.Entry<String, Integer> entry : perDomain.entrySet()) {
-            if (!text.isEmpty()) {
-                text.append('\n');
-            }
-            text.append(entry.getKey()).append(' ').append(entry.getValue());
-        }
+        text.append(String.format("%-16s %s", "quit", "quitter"));
         return text.toString();
     }
 }
