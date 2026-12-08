@@ -1,5 +1,6 @@
 package shortlink;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -16,8 +17,21 @@ public final class Shell {
     /** Le premier lien créé reçoit le numéro 1 000 000, donc le code "4c92" : 4 caractères dès le début. */
     public static final long FIRST_ID = LinkStore.FIRST_ID;
 
-    // les liens et le compteur : c'est le magasin qui garantit qu'un code n'est jamais redonné
+    // les liens et le compteur : c'est le store qui garantit qu'un code n'est jamais redonné
     private final LinkStore store = new LinkStore();
+
+    // nom de la commande → la commande ; LinkedHashMap : l'ordre d'enregistrement est gardé
+    private final Map<String, Command> commands = new LinkedHashMap<>();
+
+    public Shell() {
+        // toutes les commandes reçoivent le même store
+        register(new AddCommand(store));
+    }
+
+    /** Ajoute une commande : elle devient utilisable dans la console, sans toucher au Shell. */
+    public void register(Command command) {
+        commands.put(command.name(), command);
+    }
 
     /**
      * Exécute une ligne de commande.
@@ -28,13 +42,17 @@ public final class Shell {
     public String execute(String line) {
         // "  ADD   https://foodfast.fr " → ["ADD", "https://foodfast.fr"]
         String[] words = line.strip().split("\\s+");
-        String command = words[0].toLowerCase(Locale.ROOT);
+        String name = words[0].toLowerCase(Locale.ROOT);
         // Les arguments : tous les mots sauf le premier
         List<String> args = List.of(words).subList(1, words.length);
-        return switch (command) {
+        // une commande enregistrée ? elle vérifie ses arguments et fait son travail
+        Command command = commands.get(name);
+        if (command != null) {
+            return command.execute(args);
+        }
+        return switch (name) {
             case "" -> "";                 // ligne vide : rien à afficher
             case "help" -> help();
-            case "add" -> add(args);
             case "open" -> open(args);
             case "clicks" -> clicks(args);
             case "delete" -> delete(args);
@@ -53,23 +71,6 @@ public final class Shell {
                 list             tous les liens
                 domains          nombre de liens par domaine
                 quit             quitter""";
-    }
-
-    /** add <url> : crée un lien. C'est le modèle à suivre pour les autres commandes. */
-    private String add(List<String> args) {
-        // 1. Le bon nombre d'arguments ?
-        if (args.size() != 1) {
-            return usage("add <url>");
-        }
-        // 2. Des arguments valides ?
-        String url = args.get(0);
-        if (!Urls.isValid(url)) {
-            return "Erreur : URL invalide";
-        }
-        // 3. Le travail : c'est le magasin qui donne le code
-        String code = store.create(url).code();
-        // 4. La réponse
-        return "Lien créé : " + code;
     }
 
     private static String usage(String syntax) {

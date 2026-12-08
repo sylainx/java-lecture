@@ -46,7 +46,10 @@ public abstract class Command {
      * {@code final} : aucune sous-classe ne peut sauter la vérification.
      */
     public final String execute(List<String> args) {
-        throw new UnsupportedOperationException("§3 : à écrire");
+        if (args.size() != argCount) {
+            return "Erreur : usage : " + usage;
+        }
+        return run(args);
     }
 
     /** Le travail de la commande. Les arguments ont déjà été comptés. */
