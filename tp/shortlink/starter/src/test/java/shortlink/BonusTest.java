@@ -1,5 +1,6 @@
 package shortlink;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -12,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** §7 🟣 Alias choisis et codes imprévisibles. */
 class BonusTest {
 
+    @Disabled("S2 §2 : alias retirés, ils reviennent au §7")
     @Test
     void addWithAnAlias() {
         Shell shell = new Shell();
@@ -22,6 +24,7 @@ class BonusTest {
         assertEquals("Lien créé : 4c92", shell.execute("add https://example.com"));
     }
 
+    @Disabled("S2 §2 : alias retirés, ils reviennent au §7")
     @Test
     void anAliasCannotStealAFutureSequentialCode() {
         Shell shell = new Shell();
@@ -50,6 +53,7 @@ class BonusTest {
         assertEquals(1000, seen.size());
     }
 
+    @Disabled("S2 §2 : alias retirés, ils reviennent au §7")
     @Test
     void anAliasCannotReuseADeletedCode() {
         Shell shell = new Shell();

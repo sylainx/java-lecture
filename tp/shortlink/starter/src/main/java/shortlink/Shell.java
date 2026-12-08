@@ -1,31 +1,23 @@
 package shortlink;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 
 /**
  * Exécute les commandes tapées dans la console : {@code add https://foodfast.fr} répond
  * {@code Lien créé : 4c92}.
  *
- * Les liens sont gardés en mémoire, dans deux Map : code → URL longue, et code → nombre de clics.
+ * Les liens sont gardés dans un {@link LinkStore} : le Shell ne fait que lire les commandes et répondre.
  */
 public final class Shell {
 
     /** Le premier lien créé reçoit le numéro 1 000 000, donc le code "4c92" : 4 caractères dès le début. */
-    public static final long FIRST_ID = 1_000_000;
+    public static final long FIRST_ID = LinkStore.FIRST_ID;
 
-    // LinkedHashMap : list affiche les liens dans l'ordre de création
-    private final Map<String, String> links = new LinkedHashMap<>();
-    private final Map<String, Integer> clicks = new HashMap<>();
-    // tous les codes jamais donnés, même supprimés : un code n'est jamais redonné
-    private final Set<String> usedCodes = new HashSet<>();
-    private long nextId = FIRST_ID;
+    // les liens et le compteur : c'est le magasin qui garantit qu'un code n'est jamais redonné
+    private final LinkStore store = new LinkStore();
 
     /**
      * Exécute une ligne de commande.
@@ -54,7 +46,7 @@ public final class Shell {
 
     private String help() {
         return """
-                add <url> [alias] raccourcit une URL
+                add <url>        raccourcit une URL
                 open <code>      affiche l'URL d'un code, et compte un clic
                 clicks <code>    nombre de clics d'un code
                 delete <code>    supprime un lien
@@ -63,10 +55,10 @@ public final class Shell {
                 quit             quitter""";
     }
 
-    /** add <url> [alias] : crée un lien. C'est le modèle à suivre pour les autres commandes. */
+    /** add <url> : crée un lien. C'est le modèle à suivre pour les autres commandes. */
     private String add(List<String> args) {
         // 1. Le bon nombre d'arguments ?
-        if (args.size() != 1 && args.size() != 2) {
+        if (args.size() != 1) {
             return usage("add <url>");
         }
         // 2. Des arguments valides ?
@@ -74,26 +66,8 @@ public final class Shell {
         if (!Urls.isValid(url)) {
             return "Erreur : URL invalide";
         }
-        String code;
-        if (args.size() == 2) {
-            code = args.get(1);
-            if (!Codes.isValid(code)) {
-                return "Erreur : code invalide";
-            }
-            if (usedCodes.contains(code)) {
-                return "Erreur : code déjà pris";
-            }
-        } else {
-            // saute les codes déjà pris (alias) ou déjà donnés puis supprimés
-            do {
-                code = Codes.encode(nextId);
-                nextId++;
-            } while (usedCodes.contains(code));
-        }
-        // 3. Le travail
-        usedCodes.add(code);
-        links.put(code, url);
-        clicks.put(code, 0);
+        // 3. Le travail : c'est le magasin qui donne le code
+        String code = store.create(url).code();
         // 4. La réponse
         return "Lien créé : " + code;
     }
@@ -108,7 +82,7 @@ public final class Shell {
         if (!Codes.isValid(code)) {
             return "Erreur : code invalide";
         }
-        if (!links.containsKey(code)) {
+        if (store.find(code).isEmpty()) {
             return "Erreur : code inconnu";
         }
         return null;
@@ -123,8 +97,8 @@ public final class Shell {
         if (error != null) {
             return error;
         }
-        clicks.merge(code, 1, Integer::sum);
-        return links.get(code);
+        // orElseThrow ne lève jamais ici : checkCode a vérifié que le code existe
+        return store.click(code).orElseThrow().url();
     }
 
     private String clicks(List<String> args) {
@@ -136,7 +110,7 @@ public final class Shell {
         if (error != null) {
             return error;
         }
-        return String.valueOf(clicks.get(code));
+        return String.valueOf(store.find(code).orElseThrow().clicks());
     }
 
     private String delete(List<String> args) {
@@ -148,8 +122,7 @@ public final class Shell {
         if (error != null) {
             return error;
         }
-        links.remove(code);
-        clicks.remove(code);
+        store.delete(code);
         return "Lien supprimé : " + code;
     }
 
@@ -157,17 +130,16 @@ public final class Shell {
         if (!args.isEmpty()) {
             return usage("list");
         }
-        if (links.isEmpty()) {
+        if (store.all().isEmpty()) {
             return "(aucun lien)";
         }
         StringBuilder text = new StringBuilder();
-        for (Map.Entry<String, String> link : links.entrySet()) {
-            String code = link.getKey();
-            int count = clicks.get(code);
+        for (Link link : store.all()) {
+            int count = link.clicks();
             if (!text.isEmpty()) {
                 text.append('\n');
             }
-            text.append(code).append(" -> ").append(link.getValue())
+            text.append(link.code()).append(" -> ").append(link.url())
                     .append(" (").append(count).append(count >= 2 ? " clics)" : " clic)");
         }
         return text.toString();
@@ -177,12 +149,12 @@ public final class Shell {
         if (!args.isEmpty()) {
             return usage("domains");
         }
-        if (links.isEmpty()) {
+        if (store.all().isEmpty()) {
             return "(aucun lien)";
         }
         Map<String, Integer> perDomain = new TreeMap<>();
-        for (String url : links.values()) {
-            perDomain.merge(Urls.domain(url), 1, Integer::sum);
+        for (Link link : store.all()) {
+            perDomain.merge(Urls.domain(link.url()), 1, Integer::sum);
         }
         StringBuilder text = new StringBuilder();
         for (Map.Entry<String, Integer> entry : perDomain.entrySet()) {
