@@ -42,4 +42,9 @@ class LinkTest {
     }
 
     // Écrivez ici au moins un test à vous
-}
+    @Test
+    void zeroClicksIsAccepted() {
+        var link = new Link("ab12", "https://example.com", 0);
+        assertEquals(0, link.clicks());
+    }
+
