@@ -48,3 +48,4 @@ class LinkTest {
         assertEquals(0, link.clicks());
     }
 
+}

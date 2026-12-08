@@ -12,24 +12,19 @@ package shortlink;
 public record Link(String code, String url, int clicks) {
 
     public Link {
-        // §1 : à écrire, les trois vérifications
         if (!Codes.isValid(code)) {
             throw new IllegalArgumentException("code invalide : " + code);
         }
         if (!Urls.isValid(url)) {
             throw new IllegalArgumentException("URL invalide : " + url);
         }
-        if (clicks<0){
-            throw new IllegalArgumentException("Clics invalid: " + clicks);
+        if (clicks < 0) {
+            throw new IllegalArgumentException("clics invalides : " + clicks);
         }
-    }
-    public Link WithOneMoreClick() {
-        return new Link(code, url, clicks + 1);
-
     }
 
     /** §1 Le même lien, avec un clic de plus. Ce lien-ci ne change pas. */
     public Link withOneMoreClick() {
-        throw new UnsupportedOperationException("§1 : à écrire");
+        return new Link(code, url, clicks + 1);
     }
 }
